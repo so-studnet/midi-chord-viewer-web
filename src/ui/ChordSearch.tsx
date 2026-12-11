@@ -66,10 +66,10 @@ export function ChordSearch({ keyTonic, notation, query, onQueryChange: setQuery
               <span className="muted">（Key: <MusicText text={keyName(degreeKey)} />{key ? '' : '・キー未定のため C で表示'}）</span>
             </div>
             <div className="search-notes" data-testid="search-notes">
-              構成音: <MusicText text={spellChordTones(chord.root, chord.template.mask, spellKey).join(' ')} />
+              構成音: <MusicText text={spellChordTones(chord.root, chord.template.mask, spellKey, 'unicode', chord.template.omitsFifth).join(' ')} />
               {chord.bass !== chord.root && (
                 <span className="muted">
-                  （ベース <MusicText text={spellBass(chord.root, chord.template.mask, chord.bass, spellKey)} />）
+                  （ベース <MusicText text={spellBass(chord.root, chord.template.mask, chord.bass, spellKey, 'unicode', chord.template.omitsFifth)} />）
                 </span>
               )}
             </div>
@@ -81,7 +81,7 @@ export function ChordSearch({ keyTonic, notation, query, onQueryChange: setQuery
             <KeyboardView sounding={set} physical={set} keyTonic={spellKey?.tonic ?? null} variant="search" />
           </div>
           <div className="type-list" aria-label="同じルートのコード">
-            {CHORD_TEMPLATES.map((t) => (
+            {CHORD_TEMPLATES.filter((t) => !t.generated).map((t) => (
               <button
                 key={t.id}
                 className={`chip ${t.id === chord.template.id ? 'active' : ''}`}

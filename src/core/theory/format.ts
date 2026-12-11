@@ -40,7 +40,7 @@ export function formatChordName(r: ChordResult, opts: FormatOptions): string {
 export function chordSymbol(root: number, template: ChordTemplate, bass: number, opts: FormatOptions): string {
   const { key, style = 'unicode', notation = 'standard' } = opts
   let label = spellPitchClass(root, key, style) + suffix(template, style, notation)
-  if (pitchClassOf(bass) !== pitchClassOf(root)) label += '/' + spellBass(root, template.mask, bass, key, style)
+  if (pitchClassOf(bass) !== pitchClassOf(root)) label += '/' + spellBass(root, template.mask, bass, key, style, template.omitsFifth)
   return label
 }
 

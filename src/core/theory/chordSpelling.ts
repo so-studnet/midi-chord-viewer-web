@@ -7,14 +7,21 @@ const LETTER_PC = [0, 2, 4, 5, 7, 9, 11] as const
 /**
  * コードの構成音を、ルートからの音程に合った音名で書く（例: G7(♭9) の ♭9 は G♯ ではなく A♭）。
  * ルートの書き方は key に従う。戻り値はルートから順（mask の音程順）。
+ * fifthOmitted: 5 度を省いた形（B7(9,♭13) の 5 度なし）。5 度があるものとして ♯11・♭13 と書く。
  */
-export function spellChordTones(root: number, mask: number, key: Key | null, style: AccidentalStyle = 'unicode'): string[] {
+export function spellChordTones(
+  root: number,
+  mask: number,
+  key: Key | null,
+  style: AccidentalStyle = 'unicode',
+  fifthOmitted = false,
+): string[] {
   const rootName = spellPitchClass(root, key, 'ascii')
   const rootLetter = LETTERS.indexOf(rootName[0] as (typeof LETTERS)[number])
-  const has = (i: number) => (mask & (1 << i)) !== 0
+  const has = (i: number) => (mask & (1 << i)) !== 0 || (fifthOmitted && i === 7)
   const names: string[] = []
   for (let i = 0; i < 12; i++) {
-    if (!has(i)) continue
+    if ((mask & (1 << i)) === 0) continue
     const pc = pitchClassOf(root + i)
     const letter = (rootLetter + letterOffset(i, has)) % 7
     let acc = pc - LETTER_PC[letter]
@@ -58,10 +65,17 @@ function letterOffset(interval: number, has: (i: number) => boolean): number {
  * 分数コードのベース音の書き方。ベースが構成音なら構成音と同じ書き方（B♭aug7 の 7th は A♭）、
  * 構成音でなければキーに合わせた書き方（Daug/G♯ の G♯）。
  */
-export function spellBass(root: number, mask: number, bass: number, key: Key | null, style: AccidentalStyle = 'unicode'): string {
+export function spellBass(
+  root: number,
+  mask: number,
+  bass: number,
+  key: Key | null,
+  style: AccidentalStyle = 'unicode',
+  fifthOmitted = false,
+): string {
   const interval = pitchClassOf(bass - root)
   if ((mask & (1 << interval)) === 0) return spellPitchClass(bass, key, style)
   let index = 0
   for (let i = 0; i < interval; i++) if (mask & (1 << i)) index++
-  return spellChordTones(root, mask, key, style)[index]
+  return spellChordTones(root, mask, key, style, fifthOmitted)[index]
 }
