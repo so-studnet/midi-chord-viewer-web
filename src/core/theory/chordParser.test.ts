@@ -4,6 +4,7 @@ import { canonicalSuffix, parseChordSymbol } from './chordParser'
 import { CHORD_TEMPLATES, NOTATION_STYLES } from './chordTemplates'
 import { chordSymbol, formatChordName } from './format'
 import { chordVoicing } from './voicing'
+import { spellChordTones } from './chordSpelling'
 
 const C = { tonic: 0 }
 const parse = (s: string, key = C) => {
@@ -63,7 +64,7 @@ describe('parseChordSymbol', () => {
   })
 
   it('すべての種類が、どの記法の名前からも読み取れる', () => {
-    for (const t of CHORD_TEMPLATES) {
+    for (const t of CHORD_TEMPLATES.filter((x) => !x.omitsFifth)) {
       for (const { id } of NOTATION_STYLES) {
         const r = parseChordSymbol('C' + t.names[id], C)
         expect(r.ok && r.chord.template.id, `${id}: C${t.names[id]}`).toBe(t.id)
@@ -73,7 +74,7 @@ describe('parseChordSymbol', () => {
 
   it('記法の名前どうしがぶつからない', () => {
     const seen = new Map<string, string>()
-    for (const t of CHORD_TEMPLATES) {
+    for (const t of CHORD_TEMPLATES.filter((x) => !x.omitsFifth)) {
       for (const name of new Set(Object.values(t.names))) {
         const c = canonicalSuffix(name)
         expect(seen.get(c) ?? t.id, `${name}`).toBe(t.id)
@@ -98,5 +99,66 @@ describe('chordVoicing', () => {
       const name = formatChordName(analyzeChord(chordVoicing(c.root, c.template.mask, c.bass)), { key: null, style: 'ascii' })
       expect(name, s).toBe(chordSymbol(c.root, c.template, c.bass, { key: null, style: 'ascii' }))
     }
+  })
+})
+
+describe('テンションの書き方と 7alt', () => {
+  it.each([
+    ['B7(9,b13)', 'B7(9,b13)'],
+    ['B7(9,♭13)', 'B7(9,b13)'],
+    ['B7(b13,9)', 'B7(9,b13)'], // 並びは 9 → 13 にそろえる
+    ['B7(9)(b13)', 'B7(9,b13)'],
+    ['B7(9, b13)', 'B7(9,b13)'],
+    ['B9(b13)', 'B7(9,b13)'],
+    ['G7(b9,#11)', 'G7(b9,#11)'],
+    ['G7b9#11', 'G7(b9,#11)'],
+    ['G7-9+11', 'G7(b9,#11)'],
+    ['G7(#9,#11)', 'G7(#9,#11)'],
+    ['G7(b9,#9)', 'G7(b9,#9)'],
+    ['G7(9,#11,13)', 'G7(9,#11,13)'],
+    ['G13(#11)', 'G7(9,#11,13)'],
+    ['G7(b9,b13)', 'G7(b9,b13)'],
+    ['G7(9,13)', 'G13'], // 表にある種類と同じ音なら、その名前
+    ['G7(9,#11)', 'G9(#11)'],
+    ['G7(b9)(13)', 'G7(b9,13)'],
+    ['Cmaj7(9,#11)', 'Cmaj7(9,#11)'],
+    ['CM7(9,#11)', 'Cmaj7(9,#11)'],
+    ['C△7(9,13)', 'Cmaj13'], // maj13 と同じ音
+    ['Cm7(9,11)', 'Cm11'],
+    ['Cm7(b5,b9)', 'Cm7(b5,b9)'],
+    ['Cm7-5(b9)', 'Cm7-5(b9)'],
+    ['C7(b5,b9)', 'C7(b5,b9)'],
+    ['C7(#5,#9)', 'C7(#5,#9)'],
+    ['Cm(maj7)(9)', 'Cm(maj7)(9)'],
+    ['C6(9)', 'C6/9'],
+    ['G7alt', 'G7alt'],
+    ['Galt', 'G7alt'],
+  ])('%s → %s', (input, expected) => {
+    expect(roundTrip(input)).toBe(expected)
+  })
+
+  it.each([
+    ['#IV7alt', 0, 'F#7alt'],
+    ['♯IV7alt', 0, 'F#7alt'],
+    ['V7(9,b13)', 0, 'G7(9,b13)'],
+    ['V7(b9,#11)', 5, 'C7(b9,#11)'],
+    ['bII7(#11)', 0, 'C#7(#11)'],
+  ])('度数: %s（キー %i）→ %s', (input, tonic, expected) => {
+    expect(roundTrip(input, { tonic })).toBe(expected)
+  })
+
+  it.each(['C7(b11)', 'C7(#13)', 'C7(9,x)', 'C7(9)x', 'Calt7(9)', 'C7(b9)alt'])('読み取れない: %s', (input) => {
+    expect(parseChordSymbol(input, C).ok).toBe(false)
+  })
+
+  it('B7(9,b13) の構成音と鍵盤の音', () => {
+    const c = parse('B7(9,b13)')
+    expect(spellChordTones(c.root, c.template.mask, null).join(' ')).toBe('B C♯ D♯ F♯ G A')
+    expect(chordVoicing(c.root, c.template.mask, c.bass)).toEqual([71, 73, 75, 78, 79, 81])
+  })
+
+  it('7alt の構成音', () => {
+    const c = parse('G7alt')
+    expect(spellChordTones(c.root, c.template.mask, { tonic: 0 }).join(' ')).toBe('G A♭ A♯ B D♭ D♯ F')
   })
 })

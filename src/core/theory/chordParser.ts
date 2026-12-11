@@ -1,4 +1,11 @@
-import { CHORD_TEMPLATES, type ChordTemplate } from './chordTemplates'
+import {
+  CHORD_TEMPLATES,
+  isValidTension,
+  templateByMask,
+  tensionTemplate,
+  type ChordTemplate,
+  type Tension,
+} from './chordTemplates'
 import { pitchClassOf } from './noteNames'
 import type { Key } from './spelling'
 
@@ -46,8 +53,9 @@ export function parseChordSymbol(input: string, key: Key): ParseResult {
 
   let suffix = canonicalSuffix(rest)
   // 小文字の度数（ii7 など）はマイナー
-  if (head.degree && head.lowercase && !/^(m|dim|aug)/.test(suffix)) suffix = 'm' + suffix
-  const template = TEMPLATE_BY_CANON.get(suffix)
+  const lowerMinor = head.degree && head.lowercase && !/^(m|dim|aug)/.test(suffix)
+  if (lowerMinor) suffix = 'm' + suffix
+  const template = TEMPLATE_BY_CANON.get(suffix) ?? parseWithTensions(lowerMinor ? 'm' + rest : rest)
   if (!template) return { ok: false, error: `「${rest}」というコードの種類が分かりません` }
 
   const root = head.degree ? pitchClassOf(key.tonic + head.pc) : head.pc
@@ -119,6 +127,68 @@ export function canonicalSuffix(raw: string): string {
   return ALIASES[s] ?? s
 }
 
+const TENSION_RE = /^([#b+-]?)(5|9|11|13)$/
+const TENSION_TAIL_RE = /^(?:[#b+-]?(?:5|9|11|13))+$/
+
+/**
+ * 「基本のコード + テンション」の書き方を読み取る。例: "7(9,b13)" "7(b9)(13)" "7b9#11" "maj7(9,#11)" "m7(9,11)"。
+ * 表にある種類と同じ音の集まりならその種類を、なければその場で種類を作って返す。
+ */
+function parseWithTensions(raw: string): ChordTemplate | null {
+  const s = normalize(raw)
+  for (const { base, tokens } of splitCandidates(s)) {
+    const baseTpl = baseTemplate(base)
+    if (!baseTpl || tokens.length === 0) continue
+    const tensions = readTensions(tokens)
+    if (!tensions) continue
+    const built = tensionTemplate(baseTpl, tensions)
+    return templateByMask(built.mask) ?? built
+  }
+  return null
+}
+
+/**
+ * 「基本のコード」と「テンションの並び」の分け方の候補を、基本のコードが短い順に返す。
+ * 括弧あり: 7(b9)(13) → 7 + [b9, 13]、m(maj7)(9) → m(maj7) + [9]（m + [maj7, 9] はテンションとして読めないので次の候補）
+ * 括弧なし: 7b9#11 → 7 + [b9, #11]
+ */
+function* splitCandidates(s: string): Generator<{ base: string; tokens: string[] }> {
+  const groups = [...s.matchAll(/\(([^()]*)\)/g)]
+  if (groups.length > 0) {
+    for (let k = 0; k < groups.length; k++) {
+      const start = groups[k].index
+      // 括弧は最後にまとめて書かれているものだけを認める
+      if (s.slice(start).replace(/\([^()]*\)/g, '') !== '') continue
+      yield { base: s.slice(0, start), tokens: groups.slice(k).flatMap((g) => g[1].split(',')) }
+    }
+    return
+  }
+  for (let i = 1; i < s.length; i++) {
+    if (TENSION_TAIL_RE.test(s.slice(i))) {
+      yield { base: s.slice(0, i), tokens: s.slice(i).match(/[#b+-]?(?:13|11|9|5)/g) ?? [] }
+    }
+  }
+}
+
+function readTensions(tokens: readonly string[]): Tension[] | null {
+  const tensions: Tension[] = []
+  for (const token of tokens) {
+    const m = token.match(TENSION_RE)
+    if (!m) return null
+    const acc = m[1] === '#' || m[1] === '+' ? 1 : m[1] === 'b' || m[1] === '-' ? -1 : 0
+    const t: Tension = { degree: Number(m[2]) as Tension['degree'], acc }
+    if (!isValidTension(t)) return null
+    tensions.push(t)
+  }
+  return tensions
+}
+
+/** 基本のコード（テンションを足す前）。自動で作った種類と 7alt は基本にしない */
+function baseTemplate(text: string): ChordTemplate | null {
+  const t = TEMPLATE_BY_CANON.get(canonicalSuffix(text))
+  return t && !t.generated && t.id !== '7alt' ? t : null
+}
+
 /** 記法の名前からは作れない別名（canonicalSuffix の結果 → 種類の ID の正規形） */
 const ALIASES: Record<string, string> = {
   '79': '9',
@@ -138,6 +208,7 @@ const ALIASES: Record<string, string> = {
   add2: 'add9',
   '2': 'sus2',
   '4': 'sus4',
+  alt: '7alt',
 }
 
 const TEMPLATE_BY_CANON: ReadonlyMap<string, ChordTemplate> = (() => {

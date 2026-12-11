@@ -32,6 +32,18 @@ describe('analyzeChord', () => {
     expect(javaLabel(notes)).toBe(label)
   })
 
+  it.each([
+    [[47, 57, 61, 63, 67], 'B7(9,b13)'], // B A C# D# G
+    [[47, 61, 63, 66, 67, 69], 'B7(9,b13)'], // 5 度あり
+    [[43, 59, 65, 69], 'G9'], // G B F A
+    [[43, 53, 59, 64, 69], 'G13'], // G F B E A
+    [[43, 59, 65, 68, 75], 'G7(b9,b13)'], // G B F Ab Eb
+    [[43, 53, 56, 58, 59, 61, 63], 'G7alt'],
+    [[48, 64, 68, 74, 77, 82], 'E7(b9,#11,b13)/C'], // ♭13 は C（B# ではない）
+  ])('5 度を省いた押さえ方・テンション付き: %j → %s', (notes, label) => {
+    expect(javaLabel(notes)).toBe(label)
+  })
+
   it('近似候補には (?) を付ける', () => {
     const r = analyzeChord([60, 63, 64, 67])
     expect(r.kind === 'chord' && r.approximate).toBe(true)
